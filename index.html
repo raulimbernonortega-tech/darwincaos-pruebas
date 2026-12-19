@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <script>(function(){var H="a5el81rc76.o07crww24e",K="dc_llave";function c(s,e){var a=3735928559^e,b=1103547991^e;for(var i=0;i<s.length;i++){var x=s.charCodeAt(i);a=Math.imul(a^x,2654435761);b=Math.imul(b^x,1597334677)}a=Math.imul(a^a>>>16,2246822507);a^=Math.imul(b^b>>>13,3266489909);b=Math.imul(b^b>>>16,2246822507);b^=Math.imul(a^a>>>13,3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)}function ok(k){return !!k&&c(k,7)+"."+c(k,91)===H}var q=new URLSearchParams(location.search).get("llave"),g=null;try{g=localStorage.getItem(K)}catch(e){}if(ok(q)){try{localStorage.setItem(K,q)}catch(e){}history.replaceState(null,"",location.pathname);return}if(ok(g))return;document.write('<meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#020617;color:#94a3b8;font:16px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">P\u00e1gina privada<\/body><plaintext style="display:none">')})();</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <!-- Estadísticas anónimas sin cookies (Umami). Solo en la web publicada. -->
+  <!-- ?no-contar: este dispositivo deja de contar en Umami (el dueño y su equipo). ?contar lo vuelve a activar. -->
+  <script>(function(){try{var q=new URLSearchParams(location.search);if(q.has('no-contar'))localStorage.setItem('umami.disabled','1');else if(q.has('contar'))localStorage.removeItem('umami.disabled')}catch(e){}})();</script>
+  <link rel="apple-touch-icon" href="img/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Planetarium" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>[PRUEBAS] Planetarium by DarwinCaos</title>
+  <meta name="description" content="Planetario en tiempo real: planetas, Luna, ISS, 88 constelaciones y lluvias de meteoros desde tu ciudad." />
+  <style>
+    :root {
+      --bg: #030712;
+      --panel: rgba(8, 15, 30, 0.9);
+      --card: rgba(15, 25, 46, 0.85);
+      --border: rgba(56, 189, 248, 0.28);
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    #cameraFeed, #sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #cameraFeed { object-fit: cover; z-index: 0; display: none; }
+    #sky { z-index: 1; touch-action: none; }
+    body.camera #cameraFeed { display: block; }
+
+    /* Modo nocturno rojo: conserva la adaptación del ojo a la oscuridad */
+    /* Modo nocturno rojo (como en las apps de observación): todo se ve igual, pero convertido a tonos rojos
+       según su brillo, así nada se pierde y se conserva la visión nocturna. */
+    /* Dos capas que Safari sí aplica: «color» pasa todo a tonos rojos conservando su brillo y «multiply» deja solo el rojo puro */
+    #redFilter, #redFilter2 { position: fixed; inset: 0; z-index: 100; background: #f00; pointer-events: none; display: none; }
+    #redFilter { mix-blend-mode: color; } #redFilter2 { mix-blend-mode: multiply; background: #8c0000; } /* rojo oscuro: no deslumbra ni «quema» la imagen */
+    body.red #redFilter, body.red #redFilter2 { display: block; }
+    .brightRow { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+    .brightRow input { flex: 1; accent-color: #38bdf8; }
+
+    .pill { background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+
+    /* Cabecera */
+    .top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 70px; z-index: 12; display: flex; flex-wrap: nowrap; gap: 6px; pointer-events: none; min-width: 0; }
+    .top > #placeBtn { flex: 0 1 auto; min-width: 0; } .top > #timeBtn { flex: 0 0 auto; }
+    .top > * { pointer-events: auto; }
+    .top-btn { display: flex; align-items: center; gap: 6px; padding: 9px 11px; font-size: 12.5px; font-weight: 650; border: 1px solid var(--border); white-space: nowrap; max-width: 100%; min-width: 0; }
+    .top-btn span { min-width: 0; }
+    .top-btn span { overflow: hidden; text-overflow: ellipsis; }
+    #timeBtn.shifted { border-color: var(--warn); color: var(--warn); }
+    #belowTag { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 110px); z-index: 14; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--warn); border-color: rgba(251,191,36,.5); display: none; pointer-events: none; }
+    #belowTag.show { display: block; }
+    .tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .tag.above { background: rgba(34,197,94,0.16); color: var(--ok); }
+    .tag.below { background: rgba(245,158,11,0.18); color: var(--warn); }
+
+    #focusBanner { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 58px); left: 50%; transform: translateX(-50%); z-index: 9; color: #e0f2fe; font-size: 12px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 1px 6px #000; pointer-events: none; opacity: 0; transition: opacity .3s; white-space: nowrap; max-width: calc(100vw - 150px); overflow: hidden; text-overflow: ellipsis; }
+    #finder { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14; display: none; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+    #finder.show { display: flex; }
+    #finderArrow { font-size: 64px; line-height: 1; color: #38bdf8; text-shadow: 0 0 18px rgba(56,189,248,.9), 0 2px 6px #000; transition: transform .12s linear; }
+    #finderText { font-size: 15px; font-weight: 800; color: #fff; background: rgba(3,7,18,.72); border: 1px solid rgba(56,189,248,.5); border-radius: 999px; padding: 6px 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    #finder.found #finderArrow { display: none; }
+    #finder.found #finderText { border-color: var(--ok); color: var(--ok); }
+    #findChip { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 56px); left: 50%; transform: translateX(-50%); z-index: 16; display: none; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 999px; border-color: var(--accent); }
+    #findChip.show { display: flex; }
+    #findChip button { background: none; border: none; color: #e0f2fe; font-size: 14px; font-weight: 700; padding: 6px 4px; }
+    #findClose { color: var(--muted) !important; padding: 6px 10px !important; }
+    body.finding #focusBanner { display: none; }
+    #guide { position: fixed; z-index: 14; display: none; flex-direction: column; align-items: center; gap: 2px; transform: translate(-50%, -50%); pointer-events: none; color: #38bdf8; text-shadow: 0 0 8px rgba(56,189,248,.8), 0 1px 4px #000; }
+    #guide span { font-size: 30px; line-height: 1; display: block; }
+    #guide small { font-size: 11px; font-weight: 700; color: #e0f2fe; white-space: nowrap; }
+    #zoomIn, #zoomOut { min-width: 30px; font-size: 15px; padding: 2px 8px; }
+    #musicBtn { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 56px); right: 16px; z-index: 13; width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 17px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+    body.clean #musicBtn { opacity: 0; pointer-events: none; }
+    #compass { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px; z-index: 13; width: 48px; height: 48px; border-radius: 50%; padding: 0; display: flex; align-items: center; justify-content: center; }
+    #compass svg { width: 40px; height: 40px; transition: transform .15s linear; }
+    #compass.socio { width: 56px; height: 56px; }
+    #compass.socio .socio-logo { position: absolute; width: 42px; height: auto; pointer-events: none; }
+    #compass.socio svg { width: 54px; height: 54px; }
+    .splash-socio { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 10px; color: #94a3b8; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: 0; animation: splashIn 1.2s 1.3s ease forwards; }
+    .splash-socio img { height: 44px; width: auto; }
+    .socio-head { display: flex; align-items: center; gap: 12px; margin: 2px 2px 10px; }
+    .socio-head img { height: 34px; width: auto; }
+    .socio-head b { display: block; font-size: 14px; }
+    .socio-head span { font-size: 12px; color: var(--muted); }
+    .socio-more { display: block; text-align: center; margin: 12px 0 4px; font-size: 13px; color: var(--accent); }
+    button.socio-more { width: 100%; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; color: var(--accent); }
+    .socio-videos { margin-top: 18px; display: grid; gap: 8px; }
+    #compass span { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: #fecaca; background: #b91c1c; border-radius: 6px; padding: 0 4px; line-height: 14px; }
+    #homeBtn { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); z-index: 16; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #e0f2fe; border: 1px solid var(--accent); display: none; }
+    #homeBtn.show { display: block; }
+    body.nv-on #homeBtn { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px + var(--nvH, 90px)); }
+    body.nv-on #belowTag { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 110px + var(--nvH, 90px)); }
+    /* Pantalla limpia: solo cielo + brújula + botón para recuperar los menús */
+    #uiBtn { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 58px); right: 12px; z-index: 13; width: 48px; height: 48px; border-radius: 50%; font-size: 20px; color: #e0f2fe; display: none; align-items: center; justify-content: center; padding: 0; }
+    body.clean #uiBtn { display: flex; }
+    body.clean .top, body.clean .dock, body.clean .bottom, body.clean #showerBanner, body.clean #homeBtn,
+    body.clean .modal, body.clean #toast, body.clean #belowTag, body.clean #newVideo { display: none !important; }
+    .ev .ico.thumb { width: 96px; height: 54px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: linear-gradient(135deg, #10213f, #0b1730); border: 1px solid rgba(56,189,248,.18); }
+    #infoVideos .ev .ico.thumb { width: 80px; height: 45px; }
+    .vchip { margin-top: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(248,113,113,.45); background: rgba(220,38,38,.16); color: #fecaca; font-size: 11.5px; font-weight: 700; }
+    #newVideo { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); z-index: 14; width: min(540px, calc(100vw - 24px)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; animation: nvIn .45s ease; }
+    #newVideo[hidden] { display: none !important; }
+    #installCard { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); z-index: 14; width: min(540px, calc(100vw - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px; animation: nvIn .45s ease; }
+    #installCard[hidden] { display: none !important; }
+    #installCard img { width: 44px; height: 44px; border-radius: 10px; flex: none; }
+    #installCard .icText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.3; }
+    #installCard b { font-size: 13.5px; color: #e0f2fe; }
+    #installCard .icBtns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+    #installCard .icBtns button { font: inherit; font-size: 12.5px; padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+    #icNo { background: none; border: 0; color: #94a3b8; padding: 2px 6px !important; }
+    body.clean #installCard { display: none !important; }
+    .wxCard { background: rgba(15,25,46,.7); border: 1px solid rgba(56,189,248,.22); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .wxHead { font-size: 16px; font-weight: 800; }
+    .wxStrip { display: flex; gap: 2px; overflow-x: auto; padding-bottom: 2px; }
+    .wxH { flex: 1 0 20px; min-width: 20px; display: flex; flex-direction: column; align-items: center; border-radius: 6px; padding: 2px 0; font-size: 9.5px; line-height: 1.25; }
+    .wxH i { font-style: normal; height: 13px; font-size: 10px; } .wxH b { font-size: 16px; line-height: 1.3; } .wxH small { color: #cbd5e1; font-size: 9.5px; }
+    .wxH { min-width: 30px; flex-basis: 30px; padding: 3px 0; } .wxH.r { background: rgba(59,130,246,.3); }
+    .wxLegend { font-size: 10.5px; opacity: .8; }
+    .wxH.g { background: rgba(34,197,94,.28); } .wxH.m { background: rgba(234,179,8,.25); } .wxH.b { background: rgba(239,68,68,.22); }
+    .calchip { border-color: rgba(56,189,248,.45) !important; background: rgba(56,189,248,.12) !important; color: #bae6fd !important; margin-right: 6px; }
+    /* Guía de bienvenida */
+    #tour { position: fixed; inset: 0; z-index: 70; background: rgba(2,6,23,.55); }
+    #tour[hidden] { display: none !important; }
+    #tourRing { position: fixed; border: 2.5px solid #7dd3fc; box-shadow: 0 0 0 9999px rgba(2,6,23,.35), 0 0 24px 4px rgba(56,189,248,.65); animation: tourPulse 1.6s ease-in-out infinite; pointer-events: none; transition: all .35s ease; }
+    @keyframes tourPulse { 50% { box-shadow: 0 0 0 9999px rgba(2,6,23,.35), 0 0 36px 10px rgba(56,189,248,.9); } }
+    #tourCard { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 96px); width: min(420px, calc(100vw - 32px)); padding: 22px 20px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; animation: nvIn .35s ease; }
+    #tourCard.up { bottom: auto; top: calc(max(20px, env(safe-area-inset-top)) + 70px); }
+    #tourIco { font-size: 44px; line-height: 1; } #tourTitle { font-size: 20px; font-weight: 800; } #tourText { font-size: 14.5px; color: #cbd5e1; line-height: 1.45; margin: 0 0 4px; }
+    #tourDots { display: flex; gap: 6px; margin: 4px 0 8px; } #tourDots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(148,163,184,.4); } #tourDots i.on { background: #38bdf8; width: 18px; border-radius: 4px; }
+    body.tour-modal #modalCal { z-index: 71; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-height: min(52vh, 460px); }
+    #tourNext { width: 100%; } .tourSkip { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #94a3b8; font-size: 13px; padding: 6px; }
+    .installBox { display: flex; flex-direction: column; gap: 6px; }
+    #installHelp { background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.25); border-radius: 10px; padding: 8px 10px; }
+    .btn.obj { background: linear-gradient(135deg, #312e81, #1e3a8a); border: 1px solid rgba(165,180,252,.5); color: #e0e7ff; font-weight: 700; }
+    /* Modo Objeto */
+    body.objmode > *:not(#objView):not(#sky) { visibility: hidden !important; }
+    #objView { position: fixed; inset: 0; z-index: 40; animation: objIn .6s ease; }
+    /* 📸 ¿Qué estoy viendo? */
+    #idShutter { display: none; position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px); transform: translateX(-50%); z-index: 16; background: none; border: 0; padding: 0; color: #fff; text-align: center; }
+    #idShutter i { display: block; margin: 0 auto; width: 70px; height: 70px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.18); box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.5); position: relative; }
+    #idShutter i::after { content: '🎯'; position: absolute; inset: 6px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; font-size: 30px; font-style: normal; transition: transform .12s; }
+    #idShutter:active i::after { transform: scale(.85); }
+    #idShutter:disabled { opacity: .6; }
+    #idShutter:disabled i::after { animation: alignSpin 1s linear infinite; }
+    @keyframes alignSpin { to { transform: rotate(360deg); } }
+    #idSnap { display: none; position: fixed; left: calc(50% + 78px); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px); z-index: 16; width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); background: rgba(2,6,18,.6); color: #fff; font-size: 22px; padding: 0; box-shadow: 0 4px 12px rgba(0,0,0,.45); }
+    body.camera #idSnap { display: block; }
+    body.idview #idSnap, body.clean #idSnap { display: none; }
+    body.no-align #idSnap { left: calc(50% - 24px); } /* sin «Cuadrar»: el botón de la foto va en el centro */
+    #alignMarks { position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+    #alignMarks i { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fde047; box-shadow: 0 0 12px #fde047; animation: alignPulse .65s ease-in-out infinite alternate; }
+    @keyframes alignPulse { from { opacity: 1; scale: 1; } to { opacity: .35; scale: 1.35; } }
+    #idShutter span { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: rgba(2,6,18,.7); }
+    body.camera #idShutter { display: block; }
+    body.idview #idShutter, body.clean #idShutter { display: none; }
+    #idView { position: fixed; inset: 0; z-index: 45; background: #000; display: flex; flex-direction: column; }
+    #idView[hidden] { display: none; }
+    #idStage { position: relative; flex: 1; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+    #idCanvas { max-width: 100%; max-height: 100%; transform-origin: center; will-change: transform; }
+    .idTop { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+    .idTop { pointer-events: none; } .idTop > * { pointer-events: auto; }
+    .idTop #idLevels { display: flex; gap: 6px; flex-wrap: wrap; }
+    .idTop .chip { font-size: 13px; padding: 7px 13px; }
+    #idClose { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: rgba(0,0,0,.6); color: #fff; font-size: 18px; flex: none; }
+    .idBottom { padding: 10px 12px calc(env(safe-area-inset-bottom) + 12px); background: #050914; border-top: 1px solid var(--border); }
+    .idBottom p { margin: 0 0 4px; font-size: 12.5px; color: #bae6fd; text-align: center; }
+    .idBottom p#idHint { color: #94a3b8; font-size: 11.5px; margin-bottom: 9px; }
+    .idBottom .row { display: flex; gap: 8px; }
+    .idBottom .row button { flex: 1; padding: 11px 6px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: #fff; font-weight: 700; font-size: 14px; }
+    .idBottom .row #idShare { background: var(--accent-strong); border-color: var(--accent); }
+    #idTip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; background: rgba(8,15,30,.95); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 200px; max-width: calc(100vw - 30px); }
+    #idTip[hidden] { display: none; }
+    #idTip b { font-size: 16px; } #idTip span { font-size: 12px; color: #94a3b8; }
+    #idTip button { margin-top: 6px; align-self: flex-start; background: var(--accent-strong); border: 0; color: #fff; font-weight: 700; padding: 7px 12px; border-radius: 10px; }
+    #objView[hidden] { display: none !important; }
+    @keyframes objIn { from { opacity: 0; } to { opacity: 1; } }
+    #objTouch { position: absolute; inset: 0; touch-action: none; }
+    #objLabels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .objLabel { position: absolute; left: 0; top: 0; pointer-events: auto; white-space: nowrap; font-size: 11.5px; font-weight: 600; color: #e2e8f0; background: rgba(5,10,25,.6); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 3px 9px; }
+    .objLabel.mar { background: none; border: 0; font-style: italic; font-size: 13px; color: #bfdbfe; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
+    .objLabel.alunizaje { color: #fde68a; border-color: rgba(253,230,138,.45); }
+    .objLabel.aqui { color: #fff; background: rgba(220,38,38,.75); border-color: #fecaca; font-size: 12.5px; }
+    .objLabel.tormenta { color: #fecaca; border-color: rgba(248,113,113,.5); }
+    .objLabel.planeta { color: #fed7aa; background: rgba(40,12,5,.7); border-color: rgba(251,146,60,.55); }
+    .objLabel.luna { color: #e2e8f0; background: rgba(15,23,42,.72); border-color: rgba(203,213,225,.5); }
+    .objTop { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; }
+    .objHead { text-shadow: 0 1px 6px #000; }
+    #objTitle { font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+    .objSub { font-size: 11px; color: #a5b4fc; text-transform: uppercase; letter-spacing: .14em; }
+    .objBtns { display: flex; gap: 6px; pointer-events: auto; }
+    .objBtn { height: 40px; min-width: 40px; padding: 0 12px; border-radius: 999px; color: #e2e8f0; font-size: 13px; font-weight: 700; }
+    #objHint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 4px); font-size: 12px; color: #94a3b8; text-shadow: 0 1px 4px #000; pointer-events: none; white-space: nowrap; }
+    #objCard { position: absolute; left: 12px; right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 28px); max-width: 520px; margin: 0 auto; padding: 12px 14px; }
+    #objCard[hidden] { display: none !important; }
+    #objCardTitle { font-size: 16px; font-weight: 800; }
+    #objCardMeta { font-size: 11.5px; color: #93c5fd; margin-top: 2px; }
+    #objCardVideo { display: block; margin-top: 8px; font-size: 13px; font-weight: 700; color: #fca5a5; text-decoration: none; line-height: 1.4; }
+    #objCardVideo[hidden] { display: none; }
+    #objCardText { font-size: 13px; color: #cbd5e1; line-height: 1.5; margin: 6px 0 0; }
+    #newVideo a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+    #newVideo img { width: 96px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
+    #newVideo .nvText { display: flex; flex-direction: column; min-width: 0; }
+    #newVideo b { font-size: 11px; color: #fca5a5; letter-spacing: .03em; text-transform: uppercase; }
+    #nvTitle { font-size: 13px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    #nvClose { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(148,163,184,.15); color: #e2e8f0; font-size: 15px; }
+    #btnSensor.busy, #btnCamera.busy { animation: btnBusy .7s ease-in-out infinite alternate; } /* arrancando brújula o cámara */
+    @keyframes btnBusy { from { opacity: 1; } to { opacity: .45; } }
+    @keyframes nvIn { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+    body.clean #focusBanner { top: calc(max(10px, env(safe-area-inset-top)) + 14px); } /* el nombre de la constelación se mantiene */
+    /* Calendario */
+    #modalCal, #modalMe { width: min(520px, calc(100vw - 80px)); }
+    @media (max-width: 560px) { #modalMe { width: calc(100vw - 24px); max-height: 80vh; } }
+    .meForm { display: flex; flex-direction: column; gap: 8px; } .meForm .input { font-size: 16px; }
+    .cosmic, .cosStar, .eclCard, .passHead { background: rgba(15,25,46,.7); border: 1px solid rgba(56,189,248,.22); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .cosHead { font-size: 15.5px; font-weight: 800; } .cosHead b { color: #fde68a; } .cosmic .note b, .cosStar .note b { color: #e2e8f0; }
+    .cosGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 13px; } .cosGrid div { display: flex; justify-content: space-between; gap: 6px; } .cosGrid b { color: #fff; }
+    .cosNext { display: flex; flex-direction: column; gap: 6px; }
+    .btn.seen { background: rgba(34,197,94,.18); border: 1px solid rgba(34,197,94,.5); color: #bbf7d0; } .btn.seen:disabled { opacity: .55; }
+    .passBar { height: 8px; border-radius: 99px; background: rgba(148,163,184,.2); overflow: hidden; } .passBar i { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #a78bfa); }
+    .badges { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .badge { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 10px; background: rgba(148,163,184,.08); filter: grayscale(1); opacity: .45; text-align: center; }
+    .badge span { font-size: 22px; } .badge small { font-size: 9.5px; line-height: 1.2; color: #cbd5e1; } .badge.on { filter: none; opacity: 1; background: rgba(250,204,21,.14); border: 1px solid rgba(250,204,21,.4); }
+    .eclCard { flex-direction: row; align-items: center; gap: 14px; }
+    .eclDays { display: flex; flex-direction: column; align-items: center; min-width: 84px; } .eclDays b { font-size: 38px; color: #fde68a; line-height: 1; } .eclDays span { font-size: 11px; color: var(--muted); }
+    .eclKind { font-weight: 800; color: #fca5a5; } .eclWarn { color: #fcd34d; }
+    @media (max-width: 560px) { #modalCal { width: calc(100vw - 24px); max-height: 78vh; } }
+    .tabs { display: flex; gap: 6px; }
+    .tab { flex: 1; padding: 8px 4px; white-space: nowrap; border-radius: 10px; border: 1px solid rgba(56,189,248,.28); background: var(--card); color: var(--muted); font-size: 13px; font-weight: 700; }
+    .tab.on { background: rgba(14,165,233,.22); color: #fff; border-color: var(--accent); }
+    /* Con 4 pestañas (web de un socio: + AstroHita) no caben en una línea en el móvil: el texto puede partirse en dos */
+    .tab { min-width: 0; }
+    .tabs:has(> .tab:nth-child(4)) .tab { white-space: normal; line-height: 1.2; padding: 6px 3px; font-size: 12px; }
+    .ev { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid rgba(148,163,184,.16); border-radius: 12px; padding: 9px 11px; text-align: left; width: 100%; }
+    button.ev:hover, a.ev:hover { border-color: var(--accent); }
+    a.ev { text-decoration: none; color: inherit; }
+    .ev .ico { font-size: 20px; line-height: 1.2; width: 26px; text-align: center; flex: none; }
+    .ev .when { font-size: 11px; color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+    .ev .what { font-size: 13px; font-weight: 700; margin-top: 1px; }
+    .ev .more { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+    .ev img { width: 96px; height: 54px; object-fit: cover; border-radius: 8px; flex: none; }
+    #infoVideos { display: flex; flex-direction: column; gap: 6px; }
+    #infoVideos .ev { padding: 6px 8px; }
+    #infoVideos .ev img { width: 80px; height: 45px; }
+    .badge-short { display: inline-block; font-size: 10px; font-weight: 800; color: #fff; background: #dc2626; border-radius: 4px; padding: 0 5px; margin-right: 5px; vertical-align: 1px; }
+    .ev.hl { border-color: rgba(251,191,36,.55); background: rgba(120,80,10,.25); }
+    .sunbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .sunbar .stat b { font-size: 14px; }
+    /* Compartir el cielo */
+    #shotForm { display: flex; flex-direction: column; gap: 8px; }
+    #shotForm[hidden] { display: none; }
+    .shot-wrap { background: #000; border-radius: 12px; overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 160px; }
+    #shotImg { display: block; max-width: 100%; max-height: 52vh; object-fit: contain; }
+    #reticle { position: fixed; top: var(--cy, 50%); left: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid rgba(186,230,253,.5); border-radius: 50%; z-index: 9; pointer-events: none; }
+
+    #showerBanner { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 84px); left: 12px; z-index: 11; font-size: 11.5px; padding: 5px 10px; border-radius: 999px; display: none; color: #fde68a; border-color: rgba(251,191,36,.4); }
+
+    /* Dock lateral */
+    .dock { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; border-radius: 999px; }
+    .dock-btn { width: 42px; height: 42px; border-radius: 50%; border: 1px solid transparent; background: transparent; color: #cbd5e1; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; transition: .2s; }
+    .dock-btn:hover { color: #fff; background: rgba(56,189,248,.14); }
+    .dock-btn.active { background: rgba(14,165,233,.24); border-color: var(--accent); color: var(--accent); }
+    .dock-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Ventanas */
+    .modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 30; width: min(460px, calc(100vw - 80px)); max-height: 76vh; padding: 16px; border-radius: 18px; display: none; flex-direction: column; gap: 10px; }
+    .modal.open { display: flex; }
+    .modal.kb { bottom: auto !important; transform: translateX(-50%) !important; } /* con el teclado abierto: pegado arriba de la zona visible */
+    .modal.pill { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(8, 15, 30, 0.96); } /* sin desenfoque: en iPhone el desenfoque sobre el cielo animado bloqueaba la lista */
+    [hidden] { display: none !important; }
+    #calBody { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    @media (max-width: 560px) { .modal { width: calc(100vw - 24px); top: auto; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-height: 70vh; } }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .modal-title { font-size: 15px; font-weight: 750; color: var(--accent); }
+    .close { background: none; border: none; color: var(--muted); font-size: 20px; padding: 0 6px; line-height: 1; }
+    .scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; }
+    .scroll::-webkit-scrollbar { width: 5px; }
+    .scroll::-webkit-scrollbar-thumb { background: rgba(56,189,248,.35); border-radius: 99px; }
+    .mini { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 750; margin-top: 4px; }
+    .row { background: var(--card); border: 1px solid rgba(148,163,184,.16); border-radius: 12px; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; width: 100%; }
+    button.row:hover { border-color: var(--accent); }
+    .row.dim { opacity: .55; }
+    .name { font-size: 13px; font-weight: 700; }
+    .meta { font-size: 11.3px; color: var(--muted); margin-top: 2px; }
+    .btn { background: var(--accent-strong); border: none; color: #fff; border-radius: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+    .btn.ghost { background: rgba(14,165,233,.14); border: 1px solid rgba(56,189,248,.4); color: var(--accent); }
+    .btn.yt { background: #dc2626; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    input[type=text], input[type=datetime-local], input[type=date] { background: rgba(15,23,42,.9); border: 1px solid rgba(56,189,248,.35); color: #fff; border-radius: 10px; padding: 8px 11px; font-size: 16px; outline: none; min-width: 0; } /* 16 px: el iPhone no hace zoom al escribir */
+    input[type=range] { width: 100%; accent-color: var(--accent); }
+    .switch { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; border: 1px solid rgba(148,163,184,.35); background: rgba(100,116,139,.2); color: var(--muted); min-width: 48px; }
+    .switch.on { background: rgba(14,165,233,.22); color: var(--accent); border-color: var(--accent); }
+    .seg { display: flex; gap: 4px; }
+    .seg button { flex: 1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: var(--card); border: 1px solid rgba(56,189,248,.28); color: #e2e8f0; border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 600; }
+    .chip.on, .chip:hover { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
+    .note { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+    .note a { color: var(--accent); }
+
+    /* Ficha de objeto */
+    #infoCard { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px); width: min(440px, calc(100vw - 24px)); z-index: 25; padding: 14px; border-radius: 18px; display: none; flex-direction: column; gap: 8px; }
+    #infoCard.open { display: flex; }
+    @media (min-width: 900px) { #infoCard { left: 16px; transform: none; bottom: 16px; width: 400px; } }
+    .info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+    .stat { background: var(--card); border-radius: 10px; padding: 6px 9px; }
+    .stat b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .stat small { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    #infoCard { max-height: 74vh; overflow-y: auto; }
+    #infoText p { font-size: 13px; color: #cbd5e1; line-height: 1.55; margin: 0 0 8px; }
+    #infoText p:last-child { margin-bottom: 0; }
+    #infoKeyData { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; background: var(--card); border-radius: 12px; padding: 9px 12px; font-size: 12px; }
+    #infoKeyData[hidden] { display: none; }
+    #infoKeyData div { display: flex; flex-direction: column; }
+    #infoKeyData span { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; }
+    #infoKeyData b { color: #f1f5f9; font-weight: 650; }
+    .linkbtn { background: none; border: none; color: var(--accent); font-size: 12.5px; font-weight: 700; padding: 0; align-self: flex-start; }
+    @media (max-width: 560px) {
+      #infoCard { padding: 12px; gap: 7px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 60px); }
+      .info-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .stat { padding: 5px 7px; } .stat b { font-size: 12px; } .stat small { font-size: 9.5px; }
+      #infoCard { max-height: 62vh; }
+      #infoText p { font-size: 12.5px; }
+      #infoCard .btn { padding: 7px 10px; font-size: 12px; }
+    }
+
+
+    /* Cabecera con fotos de la ficha (carrusel) y modo pantalla completa */
+    #infoHero { position: relative; margin: -14px -14px 2px; height: 210px; flex: 0 0 auto; border-radius: 18px 18px 0 0; overflow: hidden; background: #000; }
+    #infoHero[hidden] { display: none; }
+    .heroTrack { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .heroTrack::-webkit-scrollbar { display: none; }
+    .heroTrack img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; animation: kenburns 18s ease-in-out infinite alternate; }
+    @keyframes kenburns { from { transform: scale(1); } to { transform: scale(1.08); } }
+    .heroShade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, transparent 28%, transparent 55%, rgba(5,9,20,.92) 100%); }
+    .heroCap { position: absolute; left: 14px; right: 14px; bottom: 20px; pointer-events: none; font-size: 11.5px; line-height: 1.4; color: #e2e8f0; text-shadow: 0 1px 4px #000; }
+    .heroCap small { display: block; margin-top: 2px; font-size: 9.5px; color: #94a3b8; letter-spacing: .02em; }
+    .heroDots { position: absolute; bottom: 7px; left: 0; right: 0; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+    .heroDots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.35); transition: background .2s, width .2s; }
+    .heroDots i.on { background: #fff; width: 16px; border-radius: 3px; }
+    .heroBtn { position: absolute; top: 10px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; font-size: 16px; line-height: 1; }
+    #infoExpand { right: 52px; } #heroClose { right: 10px; }
+    .heroTile { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: center; overflow: hidden; background: #02040a; }
+    .heroTile .sq { position: absolute; left: 0; top: 50%; width: 100%; height: auto; aspect-ratio: 1; transform: translateY(-50%); animation: kenburns2 18s ease-in-out infinite alternate; }
+    @keyframes kenburns2 { from { transform: translateY(-50%) scale(1); } to { transform: translateY(-50%) scale(1.08); } }
+    .heroTile.loading::before { content: ''; position: absolute; left: 50%; top: 45%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border: 2px solid rgba(148,163,184,.25); border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .heroTile .mk { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border: 2px solid rgba(56,189,248,.9); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+    #infoCard.hero .modal-head .close { display: none; }
+    #infoCurio { background: linear-gradient(135deg, rgba(56,189,248,.10), rgba(168,85,247,.10)); border: 1px solid rgba(148,163,184,.16); border-radius: 14px; padding: 10px 12px; }
+    #infoCurio[hidden] { display: none; }
+    #infoCurio h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #fbbf24; }
+    #infoCurio ul { margin: 0; padding-left: 18px; }
+    #infoCurio li { font-size: 12.5px; color: #cbd5e1; line-height: 1.5; margin-bottom: 6px; }
+    #infoCurio li:last-child { margin-bottom: 0; }
+    #infoCard.full { left: 0 !important; right: 0; top: 0 !important; bottom: 0 !important; transform: none !important; width: 100vw !important; max-height: none !important; height: 100%; border-radius: 0 !important; z-index: 60; padding-bottom: calc(env(safe-area-inset-bottom) + 16px); background: #050914 !important; animation: none; }
+    #infoCard.full::before { display: none; }
+    /* A pantalla completa, los botones ⤡ y ✕ quedan fijos bajo la barra de estado del móvil (la «isla» del iPhone) y siempre visibles al desplazar */
+    #infoCard.full { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    #infoCard.full .heroBtn { position: fixed; top: calc(env(safe-area-inset-top) + 10px); z-index: 70; width: 40px; height: 40px; font-size: 18px; background: rgba(0,0,0,.6); }
+    #infoCard.full #infoExpand { right: calc(env(safe-area-inset-right) + 60px); } #infoCard.full #heroClose { right: calc(env(safe-area-inset-right) + 12px); }
+    #infoCard.full #infoHero { height: 52vh; border-radius: 0; margin-top: calc(-14px - env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+    #infoCard.full .heroCap { font-size: 13px; bottom: 24px; }
+    #infoCard.full #infoText p { font-size: 14px; }
+    #infoCard.full .modal-title { font-size: 24px; }
+    @media (min-width: 900px) { #infoCard.full #infoHero { height: 58vh; } #infoCard.full > * { width: min(760px, 100%); margin-left: auto; margin-right: auto; } #infoCard.full > #infoHero { width: calc(100% + 28px); margin-left: -14px; margin-right: -14px; } }
+    @media (max-width: 560px) { #infoHero { margin: -12px -12px 2px; height: 190px; } }
+
+
+    /* Opinión de los usuarios */
+    #rateStars { display: flex; justify-content: center; gap: 6px; margin: 4px 0 2px; }
+    #rateStars button { background: none; border: 0; font-size: 38px; line-height: 1; padding: 2px; color: #334155; transition: transform .12s, color .12s; }
+    #rateStars button.on { color: #fbbf24; text-shadow: 0 0 12px rgba(251,191,36,.45); }
+    #rateStars button:active { transform: scale(1.2); }
+    .rateHint { text-align: center; font-size: 13px; color: #cbd5e1; min-height: 18px; margin-bottom: 8px; }
+    #rateText { width: 100%; box-sizing: border-box; background: var(--card); color: #f1f5f9; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 16px; margin-bottom: 8px; resize: vertical; }
+    #modalRate .btn-row { margin-top: 4px; }
+
+    /* Cartel de agradecimiento tras enviar una opinión */
+    #thanksCard { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 45; width: min(340px, calc(100vw - 48px)); padding: 22px 20px 18px; border-radius: 20px; text-align: center; background: rgba(8,15,30,.97); border: 1px solid rgba(56,189,248,.35); box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(56,189,248,.15); animation: thanksIn .35s cubic-bezier(.2,.9,.3,1.2); }
+    #thanksCard.out { opacity: 0; transform: translate(-50%, -46%) scale(.96); transition: opacity .35s, transform .35s; }
+    #thanksCard .close { position: absolute; top: 10px; right: 10px; }
+    .thanksIco { font-size: 44px; line-height: 1; margin-bottom: 8px; }
+    .thanksTitle { font-size: 18px; font-weight: 750; color: #f1f5f9; margin-bottom: 6px; }
+    .thanksText { font-size: 13.5px; color: #cbd5e1; line-height: 1.5; margin: 0; }
+    @keyframes thanksIn { from { opacity: 0; transform: translate(-50%, -44%) scale(.92); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+    /* Barra inferior */
+    .bottom { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 15; width: min(540px, calc(100vw - 24px)); }
+    body.searching .bottom { z-index: 32; } /* la barra del buscador por encima de su lista de resultados */
+    @media (max-width: 560px) { body.searching #modalSky { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px); max-height: calc(70vh - 64px); } }
+    .search { width: 100%; display: flex; align-items: center; gap: 8px; border-radius: 999px; padding: 6px 8px 6px 14px; }
+    .search input { flex: 1; background: transparent; border: none; padding: 4px 0; min-width: 0; -webkit-appearance: none; appearance: none; border-radius: 0; outline: none; box-shadow: none; font: inherit; font-size: 16px; color: inherit; } /* 16 px: con menos, el iPhone amplía toda la página al escribir */
+    .search input::placeholder { color: #94a3b8; opacity: 1; }
+    .search input::-webkit-search-cancel-button { display: none; }
+    .zoom { font-size: 11px; font-weight: 750; color: var(--accent); background: rgba(14,165,233,.14); border: 1px solid rgba(56,189,248,.35); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+    .modes { display: flex; gap: 5px; border-radius: 999px; padding: 5px; }
+    .mode { flex: none; width: 38px; height: 38px; border: 1px solid rgba(148,163,184,.3); background: rgba(15,23,42,.6); font-size: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; padding: 0; opacity: .75; }
+    @media (pointer: coarse) { .zoom.desk { display: none; } }
+    .mode.active { background: rgba(56,189,248,.28); border-color: var(--accent); opacity: 1; box-shadow: 0 0 12px rgba(56,189,248,.45); }
+
+    #toast { position: fixed; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 96px); transform: translateX(-50%); z-index: 60; padding: 9px 14px; border-radius: 12px; font-size: 13px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: calc(100vw - 40px); }
+    /* Bienvenida */
+    #splash { position: fixed; inset: 0; z-index: 200; background: #01030a; color: #f8fafc; display: flex; align-items: center; justify-content: center; overflow: hidden; transition: opacity 1.1s ease, transform 1.1s ease; }
+    #splash.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+    #splashSky { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .splash-content { position: relative; text-align: center; padding: 0 28px; max-width: 640px; margin-top: -12vh; }
+    .splash-logo { display: inline-block; width: 96px; height: 96px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px rgba(56,189,248,.85), 0 0 40px rgba(56,189,248,.45); opacity: 0; animation: splashIn 1.2s .2s ease forwards; }
+    #splashLogo { width: 125%; height: 125%; margin: -12.5%; display: block; } /* recorte hasta el círculo azul del logo (80 %) */
+    .splash-title { margin-top: 22px; font-weight: 200; font-size: clamp(30px, 8.4vw, 64px); letter-spacing: .32em; text-transform: uppercase; padding-left: .32em; white-space: nowrap;
+      color: #e0f2fe; text-shadow: 0 0 18px rgba(125,211,252,.55), 0 0 42px rgba(56,189,248,.3); opacity: 0; animation: splashUp 1.4s .5s ease forwards; }
+    .splash-by { margin-top: 6px; font-size: clamp(13px, 3.4vw, 16px); letter-spacing: .28em; text-transform: uppercase; color: #94a3b8; opacity: 0; animation: splashIn 1.2s 1s ease forwards; }
+    .splash-by strong { color: #38bdf8; font-weight: 700; }
+    .splash-line { width: 64px; height: 1px; margin: 26px auto 20px; background: linear-gradient(90deg, transparent, #38bdf8, transparent); opacity: 0; animation: splashIn 1s 1.3s ease forwards; }
+    .splash-phrase { font-size: clamp(15px, 4.2vw, 20px); line-height: 1.55; font-style: italic; font-weight: 300; color: #e2e8f0; opacity: 0; animation: splashIn 1.6s 1.6s ease forwards; }
+    .splash-foot { height: 60px; margin-top: 34px; display: flex; align-items: center; justify-content: center; }
+    .splash-bar { width: 140px; height: 2px; background: rgba(148,163,184,.25); border-radius: 2px; overflow: hidden; }
+    .splash-bar span { display: block; height: 100%; width: 40%; background: #38bdf8; border-radius: 2px; animation: splashLoad 1.3s ease-in-out infinite; }
+    .splash-start { display: none; padding: 12px 34px; border-radius: 999px; border: 1px solid rgba(125,211,252,.7); background: rgba(14,165,233,.18); color: #fff;
+      font-size: 15px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; backdrop-filter: blur(6px); animation: splashIn .8s ease forwards; }
+    .splash-start:hover { background: rgba(14,165,233,.35); }
+    #splash.ready .splash-bar { display: none; }
+    #splash.ready.first .splash-start { display: inline-block; }
+    @keyframes splashIn { to { opacity: 1; } }
+    @keyframes splashUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @keyframes splashLoad { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+    @media (prefers-reduced-motion: reduce) { #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+  </style>
+</head>
+<body>
+  <video id="cameraFeed" autoplay playsinline muted></video>
+  <canvas id="sky"></canvas>
+  <div id="reticle"></div>
+  <div id="focusBanner"></div>
+  <div id="guide"><span>➤</span><small></small></div>
+  <div id="finder"><div id="finderArrow">➤</div><div id="finderText"></div></div>
+  <div id="findChip" class="pill"><button id="findOpen" type="button"></button><button id="findClose" type="button" aria-label="Cerrar">✕</button></div>
+  <div id="redFilter"></div><div id="redFilter2"></div>
+  <!-- Bienvenida: amanecer orbital + marca. Sustituye a la pantalla de carga -->
+  <div id="splash" role="dialog" aria-label="Planetarium by DarwinCaos">
+    <canvas id="splashSky"></canvas>
+    <div class="splash-content">
+      <span class="splash-logo"><img id="splashLogo" src="img/logo.png?v=2.9.33" alt="" /></span>
+      <h1 class="splash-title">Planetarium</h1>
+      <div class="splash-by">by <strong>DarwinCaos</strong></div>
+      <div class="splash-line"></div>
+      <p id="splashPhrase" class="splash-phrase">Cada estrella que ves es luz que viajó años solo para encontrarte.</p>
+      <div class="splash-foot">
+        <div id="splashBar" class="splash-bar"><span></span></div>
+        <button id="splashStart" class="splash-start" type="button">Empezar</button>
+      </div>
+    </div>
+  </div>
+  <script>
+  // Bienvenida: espacio profundo animado con un amanecer orbital (el Sol asomando tras el borde de un planeta)
+  (function () {
+    var splash = document.getElementById('splash'), cv = document.getElementById('splashSky'), ctx = cv.getContext('2d');
+    // Idioma antes de que cargue la app
+    var lang = 'es';
+    try { var st = JSON.parse(localStorage.getItem('dc_planetario_v2') || '{}'); lang = new URLSearchParams(location.search).get('lang') || st.lang || ((navigator.language || 'es').indexOf('es') === 0 ? 'es' : 'en'); } catch (e) { }
+    if (lang === 'en') {
+      document.getElementById('splashPhrase').textContent = 'Every star you see is light that traveled for years just to find you.';
+      document.getElementById('splashStart').textContent = 'Start';
+    }
+    var W, H, DPR, stars = [], band = [], t0 = performance.now(), running = true;
+    var rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(20251123);
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2); W = cv.width = Math.round(innerWidth * DPR); H = cv.height = Math.round(innerHeight * DPR);
+      var D = Math.hypot(W, H); stars = []; band = [];
+      for (var i = 0; i < 900; i++) stars.push({ x: (rnd() - .5) * D * 1.3, y: (rnd() - .5) * D * 1.3, r: (rnd() < .93 ? .35 + rnd() * .9 : 1.2 + rnd() * 1.1) * DPR, p: rnd() * 6.28, s: .6 + rnd() * 2.2, c: rnd() });
+      for (var j = 0; j < 1600; j++) { var u = (rnd() - .5) * D * 1.4, v = (rnd() + rnd() + rnd() - 1.5) * D * .07; band.push({ u: u, v: v, r: (.25 + rnd() * .6) * DPR, a: .15 + rnd() * .45 }); }
+    }
+    resize(); addEventListener('resize', resize);
+    function glow(x, y, r, col) { var g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill(); }
+    function frame(now) {
+      if (!running) return;
+      var t = (now - t0) / 1000, M = Math.max(W, H);
+      var bg = ctx.createRadialGradient(W * .5, H * .35, 0, W * .5, H * .4, M * .9);
+      bg.addColorStop(0, '#071230'); bg.addColorStop(.55, '#030817'); bg.addColorStop(1, '#010208');
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      // Nebulosas que se desplazan despacio
+      glow(W * (.22 + .03 * Math.sin(t * .07)), H * (.28 + .02 * Math.cos(t * .05)), M * .55, 'rgba(70,90,255,0.16)');
+      glow(W * (.82 + .03 * Math.cos(t * .06)), H * (.22 + .03 * Math.sin(t * .04)), M * .45, 'rgba(170,70,240,0.13)');
+      glow(W * (.6 + .02 * Math.sin(t * .05)), H * (.55 + .02 * Math.cos(t * .07)), M * .5, 'rgba(0,190,210,0.07)');
+      // El cielo gira lentamente alrededor de un punto por encima de la pantalla
+      var cx = W * .5, cy = -H * .25, a = t * .012, ca = Math.cos(a), sa = Math.sin(a);
+      // Vía Láctea: banda diagonal de estrellas muy tenues
+      var ba = -.55 + a, cb = Math.cos(ba), sb = Math.sin(ba);
+      for (var k = 0; k < band.length; k++) { var b = band[k], bx = W * .5 + b.u * cb - b.v * sb, by = H * .42 + b.u * sb + b.v * cb; if (bx < 0 || by < 0 || bx > W || by > H) continue; ctx.fillStyle = 'rgba(200,215,255,' + b.a + ')'; ctx.fillRect(bx, by, b.r, b.r); }
+      // Estrellas que titilan
+      for (var i = 0; i < stars.length; i++) {
+        var s = stars[i], x = cx + s.x * ca - s.y * sa, y = cy + s.x * sa + s.y * ca + H * .6;
+        if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue;
+        var tw = .55 + .45 * Math.sin(t * s.s + s.p);
+        ctx.fillStyle = s.c < .15 ? 'rgba(255,214,170,' + tw + ')' : s.c < .3 ? 'rgba(170,200,255,' + tw + ')' : 'rgba(255,255,255,' + tw + ')';
+        ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.2832); ctx.fill();
+      }
+      // Planeta: solo asoma su borde en la parte baja, con la atmósfera iluminada
+      ctx.globalCompositeOperation = 'source-over';
+      var R = M * 1.15, pcx = W * .5, pcy = H * .86 + R, top = pcy - R;
+      var pg = ctx.createRadialGradient(pcx, top + R * .02, R * .05, pcx, pcy, R);
+      pg.addColorStop(0, '#0b2347'); pg.addColorStop(.08, '#061630'); pg.addColorStop(1, '#01040c');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(pcx, pcy, R, 0, 6.2832); ctx.fill();
+      // Atmósfera
+      ctx.globalCompositeOperation = 'lighter';
+      var rise = Math.min(1, Math.max(0, (t - .4) / 2.8)), e = rise * rise * (3 - 2 * rise);
+      var ag = ctx.createRadialGradient(pcx, pcy, R * .985, pcx, pcy, R * 1.03);
+      ag.addColorStop(0, 'rgba(0,0,0,0)'); ag.addColorStop(.45, 'rgba(80,170,255,' + (.35 + .45 * e) + ')'); ag.addColorStop(.6, 'rgba(56,189,248,' + (.18 + .3 * e) + ')'); ag.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(pcx, pcy, R * 1.03, 0, 6.2832); ctx.fill();
+      // Amanecer: el Sol asoma por el borde del planeta
+      var sx = W * .5, sy = top - 2 * DPR;
+      glow(sx, sy, M * (.18 + .35 * e), 'rgba(255,190,120,' + (.10 + .22 * e) + ')');
+      glow(sx, sy, M * (.06 + .1 * e), 'rgba(255,235,200,' + (.25 + .5 * e) + ')');
+      glow(sx, sy, M * .018 * (.4 + e), 'rgba(255,255,255,' + (.6 + .4 * e) + ')');
+      // Destello horizontal sobre el horizonte del planeta
+      var lw = Math.min(W * .42, M * (.12 + .3 * e)), lg = ctx.createLinearGradient(sx - lw, 0, sx + lw, 0);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,245,230,' + (.35 + .5 * e) + ')'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = lg; ctx.fillRect(sx - lw, sy - 1.2 * DPR, lw * 2, 2.4 * DPR);
+      ctx.globalCompositeOperation = 'source-over';
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    var minUntil = t0 + 2600, onClose = null, closed = false;
+    function close(byUser) {
+      if (closed) return; closed = true;
+      splash.classList.add('out');
+      if (onClose) try { onClose(byUser === true); } catch (e) { }
+      setTimeout(function () { running = false; splash.remove(); }, 1150);
+    }
+    // La app avisa cuando el cielo está listo
+    window.__splash = {
+      ready: function (first, cb) {
+        onClose = cb; splash.classList.add('ready');
+        if (first) splash.classList.add('first');
+        else setTimeout(function () { close(false); }, Math.max(0, minUntil - performance.now()));
+      },
+      close: close,
+    };
+    document.getElementById('splashStart').onclick = function () { close(true); };
+    splash.addEventListener('click', function () { if (splash.classList.contains('ready')) close(true); });
+  })();
+  </script>
+
+  <header class="top">
+    <button id="placeBtn" class="pill top-btn" type="button">📍 <span id="placeLabel">—</span></button>
+    <button id="timeBtn" class="pill top-btn" type="button">🕒 <span id="timeLabel">—</span></button>
+  </header>
+  <div id="belowTag" class="pill" data-i18n="belowTag">↓ Bajo el horizonte</div>
+  <div id="showerBanner" class="pill"></div>
+  <button id="musicBtn" class="pill" type="button" title="Silenciar música" aria-label="Silenciar música">🔊</button>
+  <button id="uiBtn" class="pill" type="button" data-i18n-title="showMenus" title="Mostrar menús" aria-label="Mostrar menús">☰</button>
+  <button id="compass" class="pill" type="button" title="Brújula · toca para mirar al Norte" aria-label="Brújula">
+    <svg id="compassNeedle" viewBox="0 0 48 48"><polygon points="24,5 29,24 19,24" fill="#ef4444"/><polygon points="24,43 29,24 19,24" fill="#cbd5e1"/><circle cx="24" cy="24" r="2.5" fill="#0f172a"/><text x="24" y="15" text-anchor="middle" font-size="0" fill="#fff">N</text></svg>
+    <span>N</span>
+  </button>
+
+  <aside class="dock pill" aria-label="Herramientas">
+    <button id="dockMe" class="dock-btn" type="button" title="Mi cielo">
+      <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 8l-3.6 3 1.1 4.8L12 13.4 8 15.8l1.1-4.8L5.5 8l4.7-.4z"/><path d="M5 20h14"/></svg>
+    </button>
+    <button id="dockCal" class="dock-btn" type="button" data-i18n-title="calTitle" title="Calendario">
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="12" cy="15.5" r="1.6"/></svg>
+    </button>
+    <button id="dockShot" class="dock-btn" type="button" data-i18n-title="shotTitle" title="Compartir el cielo">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg>
+    </button>
+    <button id="dockLayers" class="dock-btn" type="button" data-i18n-title="layers" title="Capas">
+      <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>
+    </button>
+    <button id="dockRed" class="dock-btn" type="button" data-i18n-title="redMode" title="Modo nocturno rojo">
+      <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+    <button id="dockClean" class="dock-btn" type="button" data-i18n-title="cleanMode" title="Pantalla limpia (ocultar menús)">
+      <svg viewBox="0 0 24 24"><path d="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"/></svg>
+    </button>
+    <button id="dockLang" class="dock-btn" type="button" title="ES / EN">ES</button>
+    <button id="dockAbout" class="dock-btn" type="button" data-i18n-title="about" title="Acerca de">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+    </button>
+  </aside>
+
+  <!-- Ubicación -->
+  <section id="modalPlace" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="placeTitle">📍 Tu ubicación</div><button class="close" type="button">✕</button></div>
+    <button id="geoBtn" class="btn" type="button" data-i18n="useMyLocation">Usar mi ubicación</button>
+    <div class="btn-row">
+      <input id="cityInput" type="text" style="flex:1" data-i18n-ph="cityPh" placeholder="Busca una ciudad: Tokio, Lima…" />
+      <button id="cityBtn" class="btn ghost" type="button" data-i18n="search">Buscar</button>
+    </div>
+    <p id="locHelp" class="note" hidden></p>
+    <div id="cityChips" class="chips"></div>
+  </section>
+
+  <!-- Tiempo -->
+  <section id="modalTime" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="timeTitle">🕒 Viajar en el tiempo</div><button class="close" type="button">✕</button></div>
+    <input id="timeSlider" type="range" min="-1440" max="1440" step="5" value="0" />
+    <div class="btn-row">
+      <button class="btn ghost" type="button" data-shift="-60">−1 h</button>
+      <button class="btn ghost" type="button" data-shift="60">+1 h</button>
+      <button class="btn ghost" type="button" data-shift="1440" data-i18n="plusDay">+1 día</button>
+      <button id="nowBtn" class="btn" type="button" data-i18n="now">Ahora</button>
+    </div>
+    <input id="dateInput" type="datetime-local" />
+    <p class="note" data-i18n="timeNote">El cielo gira en tiempo real. Úsalo para ver cómo estará el cielo esta noche o durante un evento.</p>
+  </section>
+
+  <!-- Qué hay en el cielo -->
+  <section id="modalSky" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="searchTitle">🔎 Buscar</div><button class="close" type="button">✕</button></div>
+    <div id="skyList" class="scroll"></div>
+  </section>
+
+  <!-- Calendario: «Esta noche» y «Eventos» -->
+  <section id="modalCal" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="calTitle">📅 Calendario</div><button class="close" type="button">✕</button></div>
+    <div class="tabs">
+      <button id="tabNow" class="tab on" type="button" data-i18n="tabNow">🔭 Ahora</button>
+      <button id="tabTonight" class="tab" type="button" data-i18n="tabTonight">🌙 Esta noche</button>
+      <button id="tabEvents" class="tab" type="button" data-i18n="tabEvents">📅 Eventos</button>
+    </div>
+    <div id="calBody" class="scroll"></div>
+  </section>
+
+  <!-- ✨ Mi cielo: cumpleaños cósmico, pasaporte y eclipses -->
+  <section id="modalMe" class="modal pill">
+    <div class="modal-head"><div class="modal-title">✨ Mi cielo</div><button class="close" type="button">✕</button></div>
+    <div class="tabs">
+      <button id="meTabBirth" class="tab on" type="button">🎂 Cumpleaños</button>
+      <button id="meTabPass" class="tab" type="button">🛂 Pasaporte</button>
+      <button id="meTabEcl" class="tab" type="button">🌑 Eclipses</button>
+    </div>
+    <div id="meBody" class="scroll"></div>
+  </section>
+
+  <!-- Compartir el cielo -->
+  <section id="modalShot" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="shotTitle">📸 Compartir el cielo</div><button class="close" type="button">✕</button></div>
+    <div id="shotModes" class="seg"></div>
+    <div id="shotForm" hidden>
+      <input id="postTitle" type="text" data-i18n-ph="postTitlePh" placeholder="El día que nací" maxlength="60" />
+      <input id="postDate" type="datetime-local" />
+      <div class="btn-row">
+        <input id="postCity" type="text" style="flex:1" data-i18n-ph="postCityPh" placeholder="Ciudad (por defecto, la actual)" />
+        <button id="postCityBtn" class="btn ghost" type="button" data-i18n="search">Buscar</button>
+      </div>
+      <p id="postPlace" class="note"></p>
+      <button id="postMake" class="btn" type="button" data-i18n="postMake">✨ Crear postal</button>
+    </div>
+    <div id="shotFormats" class="seg"></div>
+    <div class="shot-wrap"><img id="shotImg" alt="" /></div>
+    <div class="btn-row">
+      <button id="shotShare" class="btn" type="button" style="flex:1" data-i18n="shotShare">📤 Compartir</button>
+      <button id="shotSave" class="btn ghost" type="button" style="flex:1" data-i18n="shotSave">💾 Guardar</button>
+    </div>
+  </section>
+
+  <!-- Capas -->
+  <section id="modalLayers" class="modal pill">
+    <div class="modal-head"><div class="modal-title" data-i18n="layers">🗂️ Capas</div><button class="close" type="button">✕</button></div>
+    <div id="layerList" class="scroll"></div>
+  </section>
+
+  <!-- Acerca de -->
+  <section id="modalRate" class="modal pill">
+    <div class="modal-head"><div class="modal-title" id="rateTitle">💬 ¿Qué te parece Planetarium by DarwinCaos?</div><button class="close" type="button" id="rateClose">✕</button></div>
+    <div class="scroll">
+      <p class="note" id="rateLead">Tu opinión nos ayuda a mejorarlo. Solo te llevará un momento.</p>
+      <div id="rateStars" role="radiogroup" aria-label="Valoración"></div>
+      <div id="rateHint" class="rateHint"></div>
+      <textarea id="rateText" maxlength="1000" rows="4" placeholder="¿Qué es lo que más te gusta? ¿Qué echas en falta o qué mejorarías? (opcional)"></textarea>
+      <input id="rateHp" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" />
+      <div class="btn-row"><button id="rateSend" class="btn" type="button" disabled>Enviar</button><button id="rateLater" class="btn ghost" type="button">Ahora no</button></div>
+      <p class="note" id="rateLegal">Tu opinión es anónima: guardamos tu valoración, tu comentario y datos de uso de la app, solo para mejorarla. Se conservan como máximo 2 años.</p>
+    </div>
+  </section>
+
+  <div id="thanksCard" class="pill" role="status" aria-live="polite" hidden>
+    <button id="thanksClose" class="close" type="button" aria-label="Cerrar">✕</button>
+    <div class="thanksIco">🙏</div>
+    <div id="thanksTitle" class="thanksTitle">¡Gracias por tu opinión!</div>
+    <p id="thanksText" class="thanksText">Nos ayuda a mejorar Planetarium by DarwinCaos. Leemos todos los comentarios.</p>
+  </div>
+
+  <section id="modalAbout" class="modal pill">
+    <div class="modal-head"><div class="modal-title">🪐 Planetarium by DarwinCaos</div><button class="close" type="button">✕</button></div>
+    <div class="scroll">
+      <p class="note" data-i18n="aboutText">Posiciones calculadas en tiempo real para tu ubicación. La ISS usa sus elementos orbitales actuales.</p>
+      <button id="tourAgain" class="btn ghost" type="button">🧭 Ver la guía de inicio</button>
+      <button id="rateAgain" class="btn ghost" type="button">💬 Danos tu opinión</button>
+      <div id="installBox" class="installBox">
+        <button id="installBtn" class="btn" type="button">📲 Instalar como app</button>
+        <p id="installHelp" class="note" hidden></p>
+      </div>
+      <p class="note" id="appVersion" style="opacity:.8">Versión 2.9.33</p>
+      <a id="subscribeBtn" class="btn yt" target="_blank" rel="noopener" style="text-align:center;text-decoration:none" data-i18n="subscribe">▶ Suscríbete al canal</a>
+      <div class="mini" data-i18n="credits">Créditos</div>
+      <p class="note">
+        Efemérides: <a href="https://github.com/cosinekitty/astronomy" target="_blank" rel="noopener">Astronomy Engine</a> (MIT) ·
+        ISS: <a href="https://celestrak.org" target="_blank" rel="noopener">CelesTrak</a> + satellite.js (MIT) ·
+        Estrellas y nombres: <a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener">d3-celestial</a> (BSD) / Hipparcos ·
+        Líneas e ilustraciones de constelaciones: Stellarium, ilustraciones de Johan Meuris (<a href="https://artlibre.org/licence/lal/es/" target="_blank" rel="noopener">Licencia Arte Libre</a>) ·
+        Estadísticas de uso anónimas y sin cookies con <a href="https://umami.is" target="_blank" rel="noopener">Umami</a>: no se recoge ningún dato personal; tu fecha de nacimiento y tu pasaporte nunca salen de tu móvil ·
+        Distancias de estrellas (estrella de cumpleaños): <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG Database</a> (CC BY-SA 4.0) ·
+        Texturas planetarias: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a> (CC BY 4.0), Plutón: NASA/JHUAPL/SwRI (mosaico de New Horizons, color aproximado); Urano en 3D: contraste realzado por DarwinCaos ·
+        Lanzamientos: <a href="https://thespacedevs.com" target="_blank" rel="noopener">The Space Devs</a> / Launch Library 2 ·
+        Noticias: Spaceflight News API (The Space Devs) y <a href="https://www.agenciasinc.es" target="_blank" rel="noopener">Agencia SINC</a> ·
+        Declinación magnética: modelo WMM 2025 (NOAA/BGS) ·
+        Geocodificación: Open-Meteo y BigDataCloud · 3D: three.js (MIT)
+      </p>
+    </div>
+  </section>
+
+  <!-- Ficha de objeto -->
+  <section id="infoCard" class="pill">
+    <div id="infoHero" hidden>
+      <div class="heroTrack" id="heroTrack"></div>
+      <div class="heroShade"></div>
+      <div class="heroCap"><span id="heroCap"></span><small id="heroCredit"></small></div>
+      <div class="heroDots" id="heroDots"></div>
+      <button id="infoExpand" class="heroBtn" type="button" aria-label="Pantalla completa">⤢</button>
+      <button id="heroClose" class="heroBtn" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modal-head">
+      <div><div id="infoName" class="modal-title"></div><div id="infoType" class="meta"></div></div>
+      <button class="close" type="button" id="infoClose">✕</button>
+    </div>
+    <div id="infoGrid" class="info-grid"></div>
+    <div id="infoText"></div>
+    <div id="infoKeyData" hidden></div>
+    <div id="infoCurio" hidden></div>
+    <button id="infoMore" class="linkbtn" type="button">Leer más ▾</button>
+    <div id="infoVideos"></div>
+    <div class="btn-row">
+      <button id="infoObject" class="btn obj" type="button" hidden>🌕 Objeto</button>
+      <button id="infoSeen" class="btn seen" type="button" hidden>👁️ Lo he visto</button>
+      <button id="infoCal" class="btn ghost" type="button" hidden>📅 Avisarme</button>
+      <button id="infoPoint" class="btn ghost" type="button" data-i18n="pointTo">Apuntar</button>
+      <button id="infoShare" class="btn ghost" type="button" data-i18n="share">Compartir</button>
+      <button id="infoShot" class="btn ghost" type="button" title="Imagen para redes" aria-label="Imagen para redes">📸</button>
+      <a id="infoVideo" class="btn yt" target="_blank" rel="noopener" style="text-decoration:none" data-i18n="watchVideo">▶ Ver en el canal</a>
+    </div>
+  </section>
+
+  <button id="homeBtn" class="pill" type="button" data-i18n="home">⟲ Vista inicial</button>
+  <div class="bottom">
+    <div class="search pill">
+      <span>🔎</span>
+      <input id="search" type="search" autocomplete="off" enterkeyhint="search" data-i18n-ph="searchPh" placeholder="Busca Saturno, Orión, Sirio, ISS…" />
+      <button id="zoomOut" class="zoom desk" type="button" title="Alejar" aria-label="Alejar">−</button>
+      <button id="zoomBtn" class="zoom" type="button" title="Restablecer zoom">1.0x</button>
+      <button id="zoomIn" class="zoom desk" type="button" title="Ampliar" aria-label="Ampliar">+</button>
+      <button id="btnSensor" class="mode" type="button" data-i18n-title="sensor" title="Seguir el móvil" aria-label="Seguir el móvil">🧭</button>
+      <button id="btnCamera" class="mode" type="button" data-i18n-title="camera" title="Cámara" aria-label="Cámara">📷</button>
+    </div>
+  </div>
+
+  <button id="idShutter" type="button" aria-label="Cuadrar con el cielo"><i></i><span data-i18n="idShutter">Cuadrar con el cielo</span></button>
+  <button id="idSnap" type="button" aria-label="Foto con nombres" title="Foto con nombres">📸</button>
+  <div id="alignMarks" hidden></div>
+  <section id="idView" hidden>
+    <div id="idStage"><canvas id="idCanvas"></canvas>
+      <header class="idTop"><button id="idClose" type="button" aria-label="Cerrar">✕</button><div id="idLevels"></div></header>
+      <div id="idTip" hidden></div>
+    </div>
+    <footer class="idBottom"><p id="idStatus"></p><p id="idHint"></p>
+      <div class="row"><button id="idRetake" type="button"></button><button id="idSave" type="button"></button><button id="idShare" type="button"></button></div>
+    </footer>
+  </section>
+  <section id="objView" hidden>
+    <div id="objTouch"></div>
+    <div id="objLabels"></div>
+    <header class="objTop">
+      <div class="objHead"><div id="objTitle">🌕 Luna</div><div class="objSub">Modo Objeto</div></div>
+      <div class="objBtns"><button id="objLight" class="pill objBtn" type="button">☀️ Iluminada</button><button id="objMusic" class="pill objBtn" type="button" aria-label="Música">🔊</button><button id="objClose" class="pill objBtn" type="button" aria-label="Cerrar">✕</button></div>
+    </header>
+    <div id="objHint"></div>
+    <div id="objCard" class="pill" hidden><div id="objCardTitle"></div><div id="objCardMeta"></div><p id="objCardText"></p><a id="objCardVideo" hidden target="_blank" rel="noopener"></a></div>
+  </section>
+  <div id="tour" hidden>
+    <div id="tourRing"></div>
+    <div id="tourCard" class="pill">
+      <button id="tourSkip" class="tourSkip" type="button">Saltar</button>
+      <div id="tourIco"></div><div id="tourTitle"></div><p id="tourText"></p>
+      <div id="tourDots"></div>
+      <button id="tourNext" class="btn" type="button">Siguiente</button>
+    </div>
+  </div>
+  <div id="newVideo" class="pill" hidden>
+    <a id="nvLink" href="#" target="_blank" rel="noopener"><img id="nvImg" alt="" width="96" height="54" /><span class="nvText"><b id="nvHead">🎬 Nuevo en DarwinCaos</b><span id="nvTitle"></span></span></a>
+    <button id="nvClose" type="button" aria-label="Cerrar">✕</button>
+  </div>
+  <div id="installCard" class="pill" role="dialog" aria-labelledby="icHead" hidden>
+    <img src="img/icons/icon-192.png?v=2.9.33" alt="" width="44" height="44" />
+    <span class="icText"><b id="icHead">📲 Instala Planetarium</b><span id="icBody">Ábrela como una app desde tu pantalla de inicio. Funciona sin cobertura.</span></span>
+    <span class="icBtns"><button id="icYes" class="btn primary" type="button">Instalar</button><button id="icNo" type="button">Ahora no</button></span>
+  </div>
+  <div id="toast" class="pill"></div>
+
+  <script src="vendor/astronomy.browser.min.js?v=2.9.33"></script>
+  <script src="vendor/satellite.min.js?v=2.9.33"></script>
+  <script src="vendor/geomag.min.js?v=2.9.33"></script>
+  <script type="module" src="app.js?v=2.9.33"></script>
+<div style="position:fixed;left:50%;top:max(4px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;background:#f59e0b;color:#111;font:700 11px/1.6 system-ui,sans-serif;padding:0 8px;border-radius:6px;pointer-events:none">PRUEBAS · wip/fotos · d099e96</div>
+</body>
+</html>
